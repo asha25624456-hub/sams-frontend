@@ -32,7 +32,7 @@ const handleLogin = async (e) => {
     if (roleFromBackend === "Admin" || roleFromBackend === "Superadmin") {
       navigate('/admin/dashboard');
     } else {
-      navigate('/user/home');
+      navigate('/borrow-material');
     }
 
   } catch (error) {

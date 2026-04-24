@@ -3,7 +3,8 @@ import axios from 'axios';
 const api = axios.create({
     baseURL: 'https://pavestone-hexagram-emphasize.ngrok-free.dev', // เช็กให้ชัวร์ว่าตรงกับที่ Backend ของคุณรันอยู่
     headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true'
     }
 });
 

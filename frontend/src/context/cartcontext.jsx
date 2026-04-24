@@ -1,23 +1,121 @@
 // context/CartContext.jsx
-// ================================================================
-//  Global state สำหรับทั้งระบบ:
-//  - cart         : สินค้าในตะกร้า
-//  - requests     : รายการคำขอเบิกที่ส่งแล้ว
-//  - history      : ประวัติการเบิกที่เสร็จสิ้น / ถูกปฏิเสธ
-// ================================================================
-
-import { createContext, useContext, useState, useCallback } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+} from "react";
 
 const CartContext = createContext(null);
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+function authHeaders() {
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("access_token") || ""}`,
+    "ngrok-skip-browser-warning": "true",
+  };
+}
+
+export const STATUS_LABELS = {
+  PENDING: "รอดำเนินการ",
+  APPROVED: "อนุมัติแล้ว",
+  REJECTED: "ไม่อนุมัติ",
+};
+
+export const STATUS_COLORS = {
+  PENDING: "bg-purple-100 text-purple-700 border-purple-200",
+  APPROVED: "bg-green-100 text-green-700 border-green-200",
+  REJECTED: "bg-red-100 text-red-700 border-red-200",
+};
+
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState([]);           // items in cart
-  const [requests, setRequests] = useState([]);   // submitted requests
-  const [history, setHistory] = useState([]);     // completed / rejected
+  const [cart, setCart] = useState([]);
+  const [requests, setRequests] = useState([]); // PENDING
+  const [history, setHistory] = useState([]); // APPROVED / REJECTED
+  const [loadingReqs, setLoadingReqs] = useState(false);
+
+  // ── ดึงข้อมูลใบเบิกทั้งหมดของ user จาก API ──────────────────
+  const fetchMyRequests = useCallback(async () => {
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    setLoadingReqs(true);
+    try {
+      // 1. ดึงรายการใบเบิกทั้งหมด
+      const res = await fetch(`${API_BASE}/requests/mine`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) throw new Error("fetch failed");
+      const data = await res.json();
+
+      // 2. ดึง details ของแต่ละใบพร้อมกัน
+      const withDetails = await Promise.all(
+        data.map(async (r) => {
+          try {
+            const detailRes = await fetch(
+              `${API_BASE}/requests/${r.mat_req_id}`,
+              {
+                headers: authHeaders(),
+              },
+            );
+            if (!detailRes.ok) return { ...r, details: [] };
+            const detail = await detailRes.json();
+            return { ...r, details: detail.items || [] };
+          } catch {
+            return { ...r, details: [] };
+          }
+        }),
+      );
+
+      const pending = withDetails
+        .filter((r) => r.req_status === "PENDING")
+        .map(normalize);
+      const finished = withDetails
+        .filter((r) => ["APPROVED", "REJECTED"].includes(r.req_status))
+        .map(normalize);
+
+      setRequests(pending);
+      setHistory(finished);
+    } catch (err) {
+      console.error("fetchMyRequests error:", err);
+    } finally {
+      setLoadingReqs(false);
+    }
+  }, []);
+
+  // แปลง field จาก Backend → format ที่ทุกหน้าใช้อยู่
+  function normalize(r) {
+    return {
+      // field เดิมจาก Backend
+      mat_req_id: r.mat_req_id,
+      mat_req_code: r.mat_req_code,
+      req_status: r.req_status,
+      req_date: r.req_date,
+      user_id: r.user_id,
+      // field ที่หน้าเก่าใช้ (map ให้ตรง)
+      id: r.mat_req_code,
+      status: r.req_status?.toLowerCase(),
+      date: r.req_date ? new Date(r.req_date).toLocaleDateString("th-TH") : "-",
+      requester: r.user_id,
+      items: (r.details || []).map((d) => ({
+        ...d,
+        name: d.mat_name || `วัสดุ #${d.mat_id}`,
+        quantity: d.req_qty,
+      })),
+      itemsCount: r.details?.length || 0,
+    };
+  }
+
+  // โหลดครั้งแรกตอน mount
+  useEffect(() => {
+    fetchMyRequests();
+  }, [fetchMyRequests]);
 
   // ── CART ──────────────────────────────────────────────────────
 
-  /** เพิ่มสินค้าลงตะกร้า ถ้ามีอยู่แล้วให้เพิ่มจำนวน */
   const addToCart = useCallback((material) => {
     setCart((prev) => {
       const exists = prev.find((i) => i.id === material.mat_id);
@@ -25,7 +123,7 @@ export function CartProvider({ children }) {
         return prev.map((i) =>
           i.id === material.mat_id
             ? { ...i, quantity: Math.min(i.quantity + 1, i.maxStock) }
-            : i
+            : i,
         );
       }
       return [
@@ -42,99 +140,62 @@ export function CartProvider({ children }) {
     });
   }, []);
 
-  /** อัปเดตจำนวนสินค้าในตะกร้า */
   const updateCartQuantity = useCallback((id, qty) => {
     setCart((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i))
+      prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i)),
     );
   }, []);
 
-  /** ลบสินค้าออกจากตะกร้า */
   const removeFromCart = useCallback((id) => {
     setCart((prev) => prev.filter((i) => i.id !== id));
   }, []);
 
-  /** ล้างตะกร้าทั้งหมด */
   const clearCart = useCallback(() => setCart([]), []);
 
-  // ── REQUESTS ──────────────────────────────────────────────────
+  // ── SUBMIT → POST /requests/ ──────────────────────────────────
+  const submitRequest = useCallback(async () => {
+    const payload = {
+      items: cart.map((i) => ({
+        mat_id: i.id,
+        req_qty: i.quantity,
+      })),
+    };
 
-  /**
-   * ส่งคำขอเบิก
-   * รับ meta: { requester, branch, note }
-   * คืนค่า requestId ที่สร้างขึ้น
-   */
-  const submitRequest = useCallback(
-    (meta = {}) => {
-      const now = new Date();
-      const dateStr = now.toLocaleDateString("th-TH", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      });
-      const id = `REQ-${Date.now()}`;
-
-      const newRequest = {
-        id,
-        date: dateStr,
-        requester: meta.requester ?? "ผู้ใช้",
-        branch: meta.branch ?? "สำนักงานใหญ่",
-        note: meta.note ?? "",
-        status: "pending",
-        items: cart.map((i) => ({ ...i })),
-        itemsCount: cart.length,
-      };
-
-      setRequests((prev) => [newRequest, ...prev]);
-      clearCart();
-      return id;
-    },
-    [cart, clearCart]
-  );
-
-  /**
-   * อัปเดตสถานะคำขอ
-   * newStatus: "pending" | "approved" | "processing" | "completed" | "rejected"
-   */
-  const updateRequestStatus = useCallback((requestId, newStatus) => {
-    setRequests((prev) => {
-      const updated = prev.map((r) =>
-        r.id === requestId ? { ...r, status: newStatus } : r
-      );
-
-      // ถ้า completed หรือ rejected → ย้ายไป history
-      if (newStatus === "completed" || newStatus === "rejected") {
-        const target = updated.find((r) => r.id === requestId);
-        if (target) {
-          setHistory((h) => [target, ...h]);
-          return updated.filter((r) => r.id !== requestId);
-        }
-      }
-
-      return updated;
+    const res = await fetch(`${API_BASE}/requests/`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
     });
-  }, []);
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "ส่งคำขอไม่สำเร็จ");
+    }
+
+    const created = await res.json();
+    clearCart();
+    await fetchMyRequests(); // โหลดรายการใหม่ทันที
+    return created.mat_req_code;
+  }, [cart, clearCart, fetchMyRequests]);
 
   // ── VALUE ─────────────────────────────────────────────────────
-
   return (
     <CartContext.Provider
       value={{
         // cart
         cart,
+        cartCount: cart.length,
         addToCart,
         updateCartQuantity,
         removeFromCart,
         clearCart,
-        cartCount: cart.length,
 
-        // requests
+        // requests / history
         requests,
-        submitRequest,
-        updateRequestStatus,
-
-        // history
         history,
+        loadingReqs,
+        fetchMyRequests,
+        submitRequest,
       }}
     >
       {children}

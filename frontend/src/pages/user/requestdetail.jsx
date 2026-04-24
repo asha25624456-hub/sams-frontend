@@ -1,27 +1,95 @@
+// pages/RequestDetailPage.jsx
+import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { MOCK_REQUESTS } from "./mockreq";
 
-const STATUS_LABELS = {
-  pending: "รอดำเนินการ",
-  approved: "อนุมัติ",
-  processing: "กำลังดำเนินการ",
-  rejected: "ไม่อนุมัติ",
-  completed: "สำเร็จ",
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+function authHeaders() {
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("access_token") || ""}`,
+    "ngrok-skip-browser-warning": "true",
+  };
+}
+
+const STATUS_COLORS = {
+  PENDING:  "bg-purple-100 text-purple-700",
+  APPROVED: "bg-green-100 text-green-700",
+  REJECTED: "bg-red-100 text-red-700",
 };
 
+const STATUS_LABELS = {
+  PENDING:  "รอดำเนินการ",
+  APPROVED: "อนุมัติแล้ว",
+  REJECTED: "ไม่อนุมัติ",
+};
+
+function Info({ label, value }) {
+  return (
+    <div className="bg-gray-50 rounded-xl p-4">
+      <p className="text-gray-500 text-xs mb-1">{label}</p>
+      <p className="font-medium text-sm">{value || "-"}</p>
+    </div>
+  );
+}
+
 export default function RequestDetailPage() {
-  const { id } = useParams();
+  const { id } = useParams(); // id = mat_req_id
   const navigate = useNavigate();
 
-  const request = MOCK_REQUESTS.find((r) => r.id === id);
+  const [request, setRequest] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState("");
 
-  if (!request) {
+  useEffect(() => {
+    const fetchDetail = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/requests/${id}`, {
+          headers: authHeaders(),
+        });
+        if (!res.ok) throw new Error("ไม่พบข้อมูลคำขอ");
+        const data = await res.json();
+        // Backend คืน { header, items }
+        setRequest(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchDetail();
+  }, [id]);
+
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-gray-500">
-        ไม่พบข้อมูลคำขอ
+        <div className="text-center">
+          <div className="h-8 w-8 border-4 border-gray-300 border-t-black rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm">กำลังโหลดข้อมูล...</p>
+        </div>
       </div>
     );
   }
+
+  if (error || !request) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-500">
+        <div className="text-center">
+          <div className="text-5xl mb-3">📋</div>
+          <p className="font-semibold">{error || "ไม่พบข้อมูลคำขอ"}</p>
+          <button onClick={() => navigate(-1)}
+            className="mt-4 text-sm text-blue-500 hover:underline">
+            ← กลับ
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const header = request.header;
+  const items  = request.items || [];
+  const status = header.req_status;
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
@@ -30,73 +98,73 @@ export default function RequestDetailPage() {
         {/* Header */}
         <div className="border-b px-8 py-6 flex items-center justify-between">
           <div>
-            <button
-              onClick={() => navigate(-1)}
-              className="text-sm text-gray-500 hover:text-black mb-2"
-            >
+            <button onClick={() => navigate(-1)}
+              className="text-sm text-gray-500 hover:text-black mb-2 block">
               ← กลับ
             </button>
             <h1 className="text-2xl font-bold">
-              รายละเอียดคำขอ {request.id}
+              รายละเอียดคำขอ {header.mat_req_code}
             </h1>
           </div>
-
-          <span className="px-4 py-1 rounded-full text-sm font-medium bg-gray-100">
-            {STATUS_LABELS[request.status]}
+          <span className={`px-4 py-1.5 rounded-full text-sm font-semibold ${STATUS_COLORS[status] || "bg-gray-100 text-gray-700"}`}>
+            {STATUS_LABELS[status] || status}
           </span>
         </div>
 
         {/* Meta Info */}
-        <div className="px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-sm">
-          <Info label="วันที่" value={request.date} />
-          <Info label="สาขา" value={request.branch} />
-          <Info label="ผู้ขอ" value={request.requester} />
-          <Info label="ผู้อนุมัติ" value={request.approver || "รออนุมัติ"} />
+        <div className="px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <Info label="วันที่ขอ"
+            value={header.req_date
+              ? new Date(header.req_date).toLocaleDateString("th-TH", {
+                  day: "2-digit", month: "long", year: "numeric",
+                  hour: "2-digit", minute: "2-digit"
+                })
+              : "-"} />
+          <Info label="ผู้ขอ" value={header.user_id} />
+          <Info label="สถานะ" value={STATUS_LABELS[status] || status} />
         </div>
 
-        {/* Items */}
+        {/* Items Table */}
         <div className="px-8 pb-8">
-          <h2 className="text-lg font-semibold mb-4">รายการสินค้า</h2>
+          <h2 className="text-lg font-semibold mb-4">
+            รายการสินค้า ({items.length} รายการ)
+          </h2>
 
-          <div className="overflow-hidden rounded-xl border">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="py-3 px-4 text-left">ชื่อสินค้า</th>
-                  <th className="py-3 px-4 text-center">จำนวน</th>
-                  <th className="py-3 px-4 text-center">หน่วย</th>
-                </tr>
-              </thead>
-              <tbody>
-                {request.items.map((item, index) => (
-                  <tr
-                    key={index}
-                    className="border-t hover:bg-gray-50 transition"
-                  >
-                    <td className="py-3 px-4">{item.name}</td>
-                    <td className="py-3 px-4 text-center font-medium">
-                      {item.quantity}
-                    </td>
-                    <td className="py-3 px-4 text-center text-gray-600">
-                      {item.unit}
-                    </td>
+          {items.length === 0 ? (
+            <div className="rounded-xl border p-8 text-center text-gray-400 text-sm">
+              ไม่มีรายการสินค้า
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-100">
+                  <tr>
+                    <th className="py-3 px-4 text-left font-semibold text-gray-600">ลำดับที่</th>
+                    <th className="py-3 px-4 text-left font-semibold text-gray-600">รหัสวัสดุ</th>
+                    <th className="py-3 px-4 text-center font-semibold text-gray-600">จำนวนที่ขอ</th>
+                    <th className="py-3 px-4 text-center font-semibold text-gray-600">จำนวนที่อนุมัติ</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {items.map((item, index) => (
+                    <tr key={item.detail_id || index} className="border-t hover:bg-gray-50 transition">
+                      <td className="py-3 px-4 text-gray-400">{index + 1}</td>
+                      <td className="py-3 px-4 font-medium">{item.mat_name}</td>
+                      <td className="py-3 px-4 text-center font-semibold">{item.req_qty}</td>
+                      <td className="py-3 px-4 text-center text-gray-600">
+                        {item.approve_qty > 0
+                          ? <span className="text-green-600 font-semibold">{item.approve_qty}</span>
+                          : <span className="text-gray-400">รออนุมัติ</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
       </div>
-    </div>
-  );
-}
-
-function Info({ label, value }) {
-  return (
-    <div className="bg-gray-50 rounded-xl p-4">
-      <p className="text-gray-500 text-xs mb-1">{label}</p>
-      <p className="font-medium text-sm">{value}</p>
     </div>
   );
 }
