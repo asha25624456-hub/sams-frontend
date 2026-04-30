@@ -2,17 +2,12 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom"; // เพิ่มสำหรับการเปลี่ยนหน้า
 import { FaSignOutAlt } from "react-icons/fa"; // ไอคอนออกจากระบบ
 
-export default function Topbar({ onSearch, onNotifClick }) {
-  const [q, setQ] = useState("");
+export default function Topbar({ onNotifClick }) {
   const [showLogoutCard, setShowLogoutCard] = useState(false); // State ควบคุมป๊อปอัพ Logout
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onSearch?.(q);
-  };
-
   const handleLogout = () => {
+    localStorage.clear();
     // ในอนาคตใส่ Logic ลบ Token ตรงนี้
     setShowLogoutCard(false);
     navigate("/login"); // สั่งให้ไปหน้า Login
@@ -20,25 +15,7 @@ export default function Topbar({ onSearch, onNotifClick }) {
 
   return (
     <header className="w-full bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0 z-30 shadow-sm">
-      <div className="h-16 px-6 flex items-center justify-between">
-        {/* Search */}
-        <form onSubmit={handleSubmit} className="w-80">
-          <div className="relative">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search"
-              className="w-full h-10 rounded-full border border-gray-200 bg-gray-50 px-4 pr-10 text-sm outline-none focus:ring-2 focus:ring-black/10"
-            />
-            <button
-              type="submit"
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full hover:bg-gray-100 flex items-center justify-center"
-            >
-              🔍
-            </button>
-          </div>
-        </form>
-
+      <div className="h-16 px-6 flex items-center justify-end">
         {/* Actions */}
         <div className="flex items-center gap-3">
           <button

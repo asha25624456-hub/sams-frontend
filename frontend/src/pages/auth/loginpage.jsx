@@ -1,15 +1,15 @@
+// pages/LoginPage.jsx
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MyLogo from "../../assets/mylogo.png";
 import api from '../../services/api';
 
 export default function LoginPage() {
-  // 1. สร้าง State เพื่อเลือกว่าเป็น Admin หรือ User (ค่าเริ่มต้นเป็น User)
   const [empCode, setEmpCode] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
-const handleLogin = async (e) => {
+  const handleLogin = async (e) => {
   e.preventDefault();
   try {
     const response = await api.post('/auth/login', {
@@ -17,17 +17,23 @@ const handleLogin = async (e) => {
       password: password
     });
 
-    console.log("Response ทั้งหมด:", response.data); // ดูว่า role ชื่ออะไร
+    console.log("Response ทั้งหมด:", response.data);
 
     const token = response.data.access_token;
     const roleFromBackend = response.data.role;
+    const canRequest = response.data.can_request;
+
+    // ✅ เพิ่มตรงนี้ — ล้างข้อมูลเก่าก่อนเสมอ
+    localStorage.clear();
 
     localStorage.setItem('access_token', token);
-    
-    // ✅ เพิ่มบรรทัดนี้ — เซฟ user object ให้ RequireAdmin อ่านได้
-    localStorage.setItem('user', JSON.stringify({ role: roleFromBackend }));
+    localStorage.setItem('user', JSON.stringify({
+  role: roleFromBackend,
+  can_request: response.data.can_request,
+  emp_code: empCode  // ✅ เพิ่มบรรทัดนี้ — ใช้ empCode ที่ user กรอกตอน login
+}));
 
-    alert("ล็อกอินสำเร็จ! 🎉");
+    alert("ล็อกอินสำเร็จ!");
 
     if (roleFromBackend === "Admin" || roleFromBackend === "Superadmin") {
       navigate('/admin/dashboard');
@@ -40,21 +46,22 @@ const handleLogin = async (e) => {
     alert(msg);
   }
 };
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-4 relative">
       <div className="mb-3 flex flex-col items-center">
-      <img 
-        src={MyLogo} 
-        alt="AIC Logo" 
-        className="h-30 w-auto object-contain" 
-      />
-    </div>
+        <img
+          src={MyLogo}
+          alt="AIC Logo"
+          className="h-30 w-auto object-contain"
+        />
+      </div>
 
       {/* --- การ์ด Login --- */}
       <div className="w-full max-w-[350px] bg-white rounded-[2.5rem] shadow-sm border border-gray-50 overflow-hidden">
         <div className="p-8">
           <h2 className="text-xl font-bold text-gray-900 mb-4">เข้าสู่ระบบ</h2>
-          
+
           <form onSubmit={handleLogin} className="space-y- text-left">
             {/* Input EMP */}
             <div className="space-y-2">

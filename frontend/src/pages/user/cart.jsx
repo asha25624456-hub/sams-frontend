@@ -85,7 +85,7 @@ export default function CartPage() {
     try {
       await submitRequest();        // เรียก API จริง + โหลด requests ใหม่
       setShowConfirm(false);
-      navigate("/requests");        // ไปหน้ารายการคำขอ
+      //navigate("/requests");        // ไปหน้ารายการคำขอ//
     } catch (err) {
       setError(err.message || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
     } finally {

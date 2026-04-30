@@ -19,6 +19,12 @@ function authHeaders() {
   };
 }
 
+// ✅ cart key แยกตาม user — ป้องกัน cart ของ user นึงไปโผล่ในอีก user
+function getCartKey() {
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  return `cart_${user.emp_code}`; // ✅ unique ต่อคน
+}
+
 export const STATUS_LABELS = {
   PENDING: "รอดำเนินการ",
   APPROVED: "อนุมัติแล้ว",
@@ -32,10 +38,24 @@ export const STATUS_COLORS = {
 };
 
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState([]);
-  const [requests, setRequests] = useState([]); // PENDING
-  const [history, setHistory] = useState([]); // APPROVED / REJECTED
+  // ✅ โหลด cart จาก key เฉพาะของ user นั้น
+  const [cart, setCart] = useState(() => {
+    try {
+      const saved = localStorage.getItem(getCartKey());
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [requests, setRequests] = useState([]);
+  const [history, setHistory] = useState([]);
   const [loadingReqs, setLoadingReqs] = useState(false);
+
+  // ✅ บันทึก cart ลง key เฉพาะของ user นั้นทุกครั้งที่เปลี่ยน
+  useEffect(() => {
+    localStorage.setItem(getCartKey(), JSON.stringify(cart));
+  }, [cart]);
 
   // ── ดึงข้อมูลใบเบิกทั้งหมดของ user จาก API ──────────────────
   const fetchMyRequests = useCallback(async () => {
@@ -44,22 +64,18 @@ export function CartProvider({ children }) {
 
     setLoadingReqs(true);
     try {
-      // 1. ดึงรายการใบเบิกทั้งหมด
       const res = await fetch(`${API_BASE}/requests/mine`, {
         headers: authHeaders(),
       });
       if (!res.ok) throw new Error("fetch failed");
       const data = await res.json();
 
-      // 2. ดึง details ของแต่ละใบพร้อมกัน
       const withDetails = await Promise.all(
         data.map(async (r) => {
           try {
             const detailRes = await fetch(
               `${API_BASE}/requests/${r.mat_req_id}`,
-              {
-                headers: authHeaders(),
-              },
+              { headers: authHeaders() }
             );
             if (!detailRes.ok) return { ...r, details: [] };
             const detail = await detailRes.json();
@@ -67,7 +83,7 @@ export function CartProvider({ children }) {
           } catch {
             return { ...r, details: [] };
           }
-        }),
+        })
       );
 
       const pending = withDetails
@@ -86,20 +102,17 @@ export function CartProvider({ children }) {
     }
   }, []);
 
-  // แปลง field จาก Backend → format ที่ทุกหน้าใช้อยู่
   function normalize(r) {
     return {
-      // field เดิมจาก Backend
       mat_req_id: r.mat_req_id,
       mat_req_code: r.mat_req_code,
       req_status: r.req_status,
       req_date: r.req_date,
       user_id: r.user_id,
-      // field ที่หน้าเก่าใช้ (map ให้ตรง)
       id: r.mat_req_code,
       status: r.req_status?.toLowerCase(),
       date: r.req_date ? new Date(r.req_date).toLocaleDateString("th-TH") : "-",
-      requester: r.user_id,
+      requester: r.full_name || r.user_id,
       items: (r.details || []).map((d) => ({
         ...d,
         name: d.mat_name || `วัสดุ #${d.mat_id}`,
@@ -109,7 +122,6 @@ export function CartProvider({ children }) {
     };
   }
 
-  // โหลดครั้งแรกตอน mount
   useEffect(() => {
     fetchMyRequests();
   }, [fetchMyRequests]);
@@ -123,7 +135,7 @@ export function CartProvider({ children }) {
         return prev.map((i) =>
           i.id === material.mat_id
             ? { ...i, quantity: Math.min(i.quantity + 1, i.maxStock) }
-            : i,
+            : i
         );
       }
       return [
@@ -142,7 +154,7 @@ export function CartProvider({ children }) {
 
   const updateCartQuantity = useCallback((id, qty) => {
     setCart((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i)),
+      prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i))
     );
   }, []);
 
@@ -150,6 +162,7 @@ export function CartProvider({ children }) {
     setCart((prev) => prev.filter((i) => i.id !== id));
   }, []);
 
+  // ✅ clearCart ล้าง state → useEffect จะล้าง localStorage ให้อัตโนมัติ
   const clearCart = useCallback(() => setCart([]), []);
 
   // ── SUBMIT → POST /requests/ ──────────────────────────────────
@@ -174,23 +187,19 @@ export function CartProvider({ children }) {
 
     const created = await res.json();
     clearCart();
-    await fetchMyRequests(); // โหลดรายการใหม่ทันที
+    await fetchMyRequests();
     return created.mat_req_code;
   }, [cart, clearCart, fetchMyRequests]);
 
-  // ── VALUE ─────────────────────────────────────────────────────
   return (
     <CartContext.Provider
       value={{
-        // cart
         cart,
         cartCount: cart.length,
         addToCart,
         updateCartQuantity,
         removeFromCart,
         clearCart,
-
-        // requests / history
         requests,
         history,
         loadingReqs,

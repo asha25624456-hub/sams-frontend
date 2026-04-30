@@ -1,60 +1,10 @@
 // pages/BorrowMaterialPage.jsx
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaTimes } from "react-icons/fa";
 import { useCart } from "../../context/CartContext";
 import Toast from "../../components/toast";
-
-// ── MOCK DATA (แทนที่ด้วย API call จริงได้เลย) ──────────────────
-const mockMaterials = [
-  {
-    mat_id: 1,
-    mat_code: "MAT001",
-    mat_name: "กระดาษ A4",
-    mat_unit: "รีม",
-    mat_type: "เครื่องเขียน",
-    balance_qty: 120,
-    image: "https://likeoffice.co.th/cdn/shop/products/300019_1_2048x2048.jpg?v=1664013386",
-  },
-  {
-    mat_id: 2,
-    mat_code: "MAT002",
-    mat_name: "ปากกา",
-    mat_unit: "ด้าม",
-    mat_type: "เครื่องเขียน",
-    balance_qty: 90,
-    image: "https://www.ofm.co.th/blog/wp-content/uploads/2019/09/2.png",
-  },
-  {
-    mat_id: 3,
-    mat_code: "MAT003",
-    mat_name: "แฟ้มเอกสาร",
-    mat_unit: "แฟ้ม",
-    mat_type: "สำนักงาน",
-    balance_qty: 60,
-    image: "https://ge.lnwfile.com/_/ge/_raw/y5/nx/ql.jpg",
-  },
-  {
-    mat_id: 4,
-    mat_code: "MAT004",
-    mat_name: "หมึกพิมพ์",
-    mat_unit: "ตลับ",
-    mat_type: "คอมพิวเตอร์",
-    balance_qty: 25,
-    image: "https://v3i.rweb-images.com/www.itinkonline.com/images/editor/%e0%b8%99%e0%b9%89%e0%b8%b3%e0%b8%ab%e0%b8%a1%e0%b8%b6%e0%b8%81DTG1.jpg",
-  },
-  {
-    mat_id: 5,
-    mat_code: "MAT005",
-    mat_name: "เมาส์",
-    mat_unit: "ตัว",
-    mat_type: "คอมพิวเตอร์",
-    balance_qty: 15,
-    image: "https://www.425degree.com/media/amasty/webp/catalog/product/cache/16f787c0803d70727d149195af4aa9dd/p/u/purchase-gallery-650wl-top_png.webp__1850x800_q100_crop-scale_optimize_subsampling-2_png.webp",
-  },
-];
-
-// ── SUB-COMPONENTS ───────────────────────────────────────────────
+import api from "../../services/api";
 
 function InfoRow({ label, value }) {
   return (
@@ -65,28 +15,88 @@ function InfoRow({ label, value }) {
   );
 }
 
-// ── MAIN PAGE ────────────────────────────────────────────────────
+// ── Modal แจ้งเตือนไม่มีสิทธิ์ ──────────────────────────────────
+function NoPermissionModal({ onClose }) {
+  return (
+    <div
+      className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl text-center"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="text-5xl mb-3">🚫</div>
+        <h2 className="text-lg font-bold text-gray-900 mb-2">ไม่มีสิทธิ์เบิกพัสดุ</h2>
+        <p className="text-sm text-gray-500 mb-5">
+          บัญชีของคุณไม่มีสิทธิ์เพิ่มสินค้าลงตะกร้า<br />
+          กรุณาติดต่อผู้ดูแลระบบ
+        </p>
+        <button
+          onClick={onClose}
+          className="w-full bg-black text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-gray-800 transition"
+        >
+          ปิด
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function BorrowMaterialPage() {
   const navigate = useNavigate();
   const { addToCart, cartCount } = useCart();
 
-  const [materials] = useState(mockMaterials);
+  // ✅ ใช้ can_request จาก localStorage แทน role
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const canBorrow = user.can_request === true;
+
+  const [materials, setMaterials] = useState([]);
+  const [loadingMat, setLoadingMat] = useState(true);
   const [selectedItem, setSelectedItem] = useState(null);
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
+  const [query, setQuery] = useState("");
+  const [showNoPermission, setShowNoPermission] = useState(false);
 
-  // จัดกลุ่มตามประเภท
+  useEffect(() => {
+    const fetchMaterials = async () => {
+      try {
+        const res = await api.get("/materials/");
+        setMaterials(res.data);
+      } catch (err) {
+        console.error("ดึงข้อมูลวัสดุไม่สำเร็จ:", err);
+      } finally {
+        setLoadingMat(false);
+      }
+    };
+    fetchMaterials();
+  }, []);
+
   const sections = useMemo(() => {
+    const filtered = query.trim()
+      ? materials.filter(
+          (m) =>
+            m.mat_name.toLowerCase().includes(query.toLowerCase()) ||
+            m.mat_type.toLowerCase().includes(query.toLowerCase()) ||
+            m.mat_code.toLowerCase().includes(query.toLowerCase())
+        )
+      : materials;
+
     const grouped = {};
-    materials.forEach((m) => {
+    filtered.forEach((m) => {
       if (!grouped[m.mat_type]) grouped[m.mat_type] = [];
       grouped[m.mat_type].push(m);
     });
     return Object.keys(grouped).map((k) => ({ title: k, items: grouped[k] }));
-  }, [materials]);
+  }, [materials, query]);
 
+  // ✅ เช็ค can_request ก่อนเพิ่มตะกร้า
   const handleAddToCart = (item) => {
+    if (!canBorrow) {
+      setShowNoPermission(true);
+      return;
+    }
     addToCart(item);
     setToastMsg(`เพิ่ม "${item.mat_name}" ลงตะกร้าแล้ว`);
     setShowToast(true);
@@ -95,10 +105,8 @@ export default function BorrowMaterialPage() {
   return (
     <div className="p-6 bg-gray-100 min-h-screen">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-4 rounded-2xl bg-white p-6 shadow-sm">
         <h1 className="text-2xl font-bold">เบิกพัสดุ</h1>
-
-        {/* ปุ่มไปตะกร้า */}
         <button
           onClick={() => navigate("/cart")}
           className="relative flex items-center gap-2 bg-black text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-800 transition"
@@ -112,49 +120,101 @@ export default function BorrowMaterialPage() {
         </button>
       </div>
 
-      {/* สินค้าแบ่งตามประเภท */}
-      {sections.map((sec) => (
-        <div key={sec.title} className="mb-8">
-          <h2 className="font-bold text-lg mb-3">{sec.title}</h2>
+      {/* Search bar */}
+      <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-full px-4 py-2.5 w-full max-w-sm mb-6 shadow-sm">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          className="w-4 h-4 text-gray-400 flex-shrink-0"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+          />
+        </svg>
+        <input
+          type="text"
+          placeholder="ค้นหาพัสดุ..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="bg-transparent outline-none text-sm w-full text-gray-700 placeholder-gray-400"
+        />
+        {query && (
+          <button onClick={() => setQuery("")} className="text-gray-400 hover:text-gray-600">
+            <FaTimes size={12} />
+          </button>
+        )}
+      </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {sec.items.map((item) => (
-              <div
-                key={item.mat_id}
-                className="border rounded-2xl p-4 bg-white shadow-sm hover:shadow-md transition"
-              >
-                <div className="h-32 bg-gray-100 rounded-xl overflow-hidden">
-                  <img
-                    src={item.image}
-                    alt={item.mat_name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+      {/* Loading */}
+      {loadingMat && (
+        <div className="text-center text-gray-400 text-sm py-16">กำลังโหลดข้อมูล...</div>
+      )}
 
-                <p className="mt-3 font-semibold">{item.mat_name}</p>
-                <p className="text-xs text-gray-500">
-                  เหลือ {item.balance_qty} {item.mat_unit}
-                </p>
-
-                <div className="flex gap-2 mt-3">
-                  <button
-                    onClick={() => setSelectedItem(item)}
-                    className="flex-1 border border-gray-300 rounded-xl py-2 text-sm hover:bg-gray-100"
-                  >
-                    ดูรายละเอียด
-                  </button>
-                  <button
-                    onClick={() => handleAddToCart(item)}
-                    className="flex-1 bg-black text-white rounded-xl py-2 text-sm hover:bg-gray-800"
-                  >
-                    เพิ่ม
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+      {/* ไม่พบผลลัพธ์ */}
+      {!loadingMat && sections.length === 0 && (
+        <div className="text-center text-gray-400 text-sm py-16">
+          {query ? `ไม่พบพัสดุที่ค้นหา "${query}"` : "ไม่มีข้อมูลวัสดุ"}
         </div>
-      ))}
+      )}
+
+      {/* รายการพัสดุ */}
+      {!loadingMat &&
+        sections.map((sec) => (
+          <div key={sec.title} className="mb-8">
+            <h2 className="font-bold text-lg mb-3">{sec.title}</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {sec.items.map((item) => (
+                <div
+                  key={item.mat_id}
+                  className="border rounded-2xl p-4 bg-white shadow-sm hover:shadow-md transition"
+                >
+                  <div className="h-32 bg-gray-100 rounded-xl overflow-hidden">
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.mat_name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-gray-300 text-3xl">
+                        📦
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-3 font-semibold">{item.mat_name}</p>
+                  <p className="text-xs text-gray-500">
+                    เหลือ {item.balance_qty} {item.mat_unit}
+                  </p>
+                  <div className="flex gap-2 mt-3">
+                    <button
+                      onClick={() => setSelectedItem(item)}
+                      className="flex-1 border border-gray-300 rounded-xl py-2 text-sm hover:bg-gray-100"
+                    >
+                      ดูรายละเอียด
+                    </button>
+                    {/* ✅ ปุ่มเพิ่ม — disable เมื่อ can_request = false */}
+                    <button
+                      onClick={() => handleAddToCart(item)}
+                      disabled={!canBorrow}
+                      className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${
+                        canBorrow
+                          ? "bg-black text-white hover:bg-gray-800"
+                          : "bg-gray-200 text-gray-400 cursor-not-allowed"
+                      }`}
+                    >
+                      เพิ่ม
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
 
       {/* Modal รายละเอียด */}
       {selectedItem && (
@@ -172,39 +232,49 @@ export default function BorrowMaterialPage() {
             >
               <FaTimes />
             </button>
-
             <h2 className="font-bold mb-4">รายละเอียดวัสดุ</h2>
-
-            <img
-              src={selectedItem.image}
-              alt={selectedItem.mat_name}
-              className="w-full h-40 object-cover rounded-xl mb-4"
-            />
-
+            {selectedItem.image ? (
+              <img
+                src={selectedItem.image}
+                alt={selectedItem.mat_name}
+                className="w-full h-40 object-cover rounded-xl mb-4"
+              />
+            ) : (
+              <div className="w-full h-40 bg-gray-100 rounded-xl mb-4 flex items-center justify-center text-5xl">
+                📦
+              </div>
+            )}
             <InfoRow label="รหัส" value={selectedItem.mat_code} />
             <InfoRow label="ชื่อ" value={selectedItem.mat_name} />
             <InfoRow label="หน่วย" value={selectedItem.mat_unit} />
             <InfoRow label="ประเภท" value={selectedItem.mat_type} />
             <InfoRow label="คงเหลือ" value={`${selectedItem.balance_qty} ${selectedItem.mat_unit}`} />
 
+            {/* ✅ ปุ่มใน Modal — disable เมื่อ can_request = false */}
             <button
               onClick={() => {
                 handleAddToCart(selectedItem);
-                setSelectedItem(null);
+                if (canBorrow) setSelectedItem(null);
               }}
-              className="mt-4 w-full bg-black text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-gray-800"
+              disabled={!canBorrow}
+              className={`mt-4 w-full rounded-xl py-2.5 text-sm font-semibold transition ${
+                canBorrow
+                  ? "bg-black text-white hover:bg-gray-800"
+                  : "bg-gray-200 text-gray-400 cursor-not-allowed"
+              }`}
             >
-              เพิ่มลงตะกร้า
+              {canBorrow ? "เพิ่มลงตะกร้า" : "ไม่มีสิทธิ์เบิก"}
             </button>
           </div>
         </div>
       )}
 
-      <Toast
-        show={showToast}
-        message={toastMsg}
-        onClose={() => setShowToast(false)}
-      />
+      {/* ✅ Modal แจ้งเตือนไม่มีสิทธิ์ */}
+      {showNoPermission && (
+        <NoPermissionModal onClose={() => setShowNoPermission(false)} />
+      )}
+
+      <Toast show={showToast} message={toastMsg} onClose={() => setShowToast(false)} />
     </div>
   );
 }
