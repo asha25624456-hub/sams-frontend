@@ -1,6 +1,22 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FaUserCircle, FaBell, FaSignOutAlt } from "react-icons/fa";
+import { FaUserCircle, FaBell, FaSignOutAlt, FaChevronDown, FaShieldAlt } from "react-icons/fa";
+
+// ── Page label map ─────────────────────────────────────────────────
+const PAGE_LABELS = {
+  "/admin/dashboard":  { label: "ภาพรวมระบบ",               icon: "🗂" },
+  "/admin/dashbord":   { label: "ภาพรวมระบบ",               icon: "🗂" },
+  "/admin/materials":  { label: "รายการวัสดุสำนักงาน",      icon: "📦" },
+  "/admin/history":    { label: "ประวัติการเข้าออกวัสดุ",   icon: "📋" },
+  "/admin/inout":      { label: "ประวัติการเข้าออกวัสดุ",   icon: "📋" },
+  "/admin/requests":   { label: "รายการเบิก",               icon: "✅" },
+  "/admin/approve-requests": { label: "รายการเบิก",         icon: "✅" },
+  "/admin/users":      { label: "รายการผู้ใช้",             icon: "👥" },
+  "/admin/inventory":  { label: "รายงานคงคลัง",             icon: "📊" },
+  "/admin/reports":    { label: "รายงานคงคลัง",             icon: "📊" },
+  "/admin/report":     { label: "รายงานสถิติ",              icon: "📈" },
+  "/admin/material/add": { label: "เพิ่มรายการวัสดุ",       icon: "➕" },
+};
 
 export default function AdminTopbar() {
   const location = useLocation();
@@ -8,89 +24,148 @@ export default function AdminTopbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
-  // ฟังก์ชันหาชื่อหน้าเพื่อแสดงในการ์ดทางซ้าย
-  const getPageLabel = () => {
-    const path = location.pathname;
-    if (path === "/admin/dashboard" || path === "/admin/dashbord") return "Dashbord";
-    if (path === "/admin/materials") return "รายการวัสดุสำนักงาน";
-    if (path === "/admin/inout") return "รายการประวัติการเข้าออกวัสดุ";
-    if (path === "/admin/approve-requests") return "รายการเบิก";
-    if (path === "/admin/users") return "รายการผู้ใช้";
-    if (path === "/admin/reports") return "รายการรายงานคงคลัง";
-    if (path === "/admin/material/add") return "เพิ่มรายการวัสดุสํานักงาน"
-    return "Admin Panel";
-  };
+  const page = PAGE_LABELS[location.pathname] || { label: "Admin Panel", icon: "🛡" };
 
-  // ปิดเมนูเมื่อคลิกข้างนอกตัวการ์ด
+  // ดึง admin info จาก localStorage
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const displayName = user.full_name || user.name || user.emp_code || "Admin";
+  const role = user.role || "Administrator";
+
   useEffect(() => {
-    function handleClickOutside(event) {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setIsMenuOpen(false);
-      }
-    }
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setIsMenuOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const handleLogout = () => {
-    // ใส่ Logic การลบ Token หรือ Session ตรงนี้ (ถ้ามี)
+    localStorage.clear();
     navigate("/login");
   };
 
   return (
-    <header className="h-20 bg-white relative z-50">
-      <div className="h-full flex items-center justify-between px-8">
-        
-        {/* ส่วนซ้าย: การ์ดชื่อหน้า */}
-        <div className="flex items-center">
-          <div className="bg-white border border-gray-200 px-6 py-2 rounded-xl shadow-sm">
-            <span className="text-sm font-bold text-gray-800">{getPageLabel()}</span>
+    <header
+      className="h-16 bg-white flex-shrink-0 sticky top-0 z-50"
+      style={{ borderBottom: "1px solid #e8f5e9", boxShadow: "0 2px 10px rgba(46,125,50,.06)" }}
+    >
+      <style>{`
+        .admin-topbar-menu { animation: tbanim .18s ease; }
+        @keyframes tbanim { from{opacity:0;transform:translateY(-8px) scale(.97)} to{opacity:1;transform:none} }
+        .notif-btn { transition: background .15s; }
+        .notif-btn:hover { background: #e8f5e9; }
+        .profile-btn { transition: border-color .15s, box-shadow .15s; }
+        .profile-btn:hover { border-color: #a5d6a7 !important; }
+        .logout-item { transition: background .15s; }
+        .logout-item:hover { background: #fef2f2; }
+      `}</style>
+
+      <div className="h-full flex items-center justify-between px-6 gap-4">
+
+        {/* ── Left: breadcrumb / page title ── */}
+        <div className="flex items-center gap-3 min-w-0">
+          {/* Icon */}
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-sm"
+            style={{ background: "#e8f5e9" }}
+          >
+            {page.icon}
+          </div>
+
+          {/* Breadcrumb */}
+          <div className="flex items-center gap-1.5 text-sm min-w-0">
+            <span style={{ color: "#9ca3af" }}>Admin</span>
+            <span style={{ color: "#c8e6c9" }}>/</span>
+            <span className="font-bold truncate" style={{ color: "#1a1a1a" }}>{page.label}</span>
           </div>
         </div>
 
-        {/* ส่วนขวา: แจ้งเตือน และ โปรไฟล์ */}
-        <div className="flex items-stretch gap-4 h-10 relative" ref={menuRef}>
-          
-          <button className="flex items-center justify-center px-3 text-black hover:bg-gray-50 rounded-xl border border-gray-200 transition-all shadow-sm bg-white">
-            <FaBell size={18} />
-          </button>
-          
-          {/* โปรไฟล์ Admin (คลิกเพื่อเปิดเมนู) */}
-          <div 
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className={`flex items-center gap-3 pl-2 pr-4 border rounded-2xl bg-white shadow-sm transition-all cursor-pointer select-none ${
-              isMenuOpen ? "border-gray-400 ring-2 ring-gray-50" : "border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            <div className="h-7 w-7 bg-gray-100 rounded-full flex items-center justify-center text-black border border-gray-200">
-              <FaUserCircle size={20} />
-            </div>
-            <div className="flex flex-col justify-center">
-              <span className="text-sm font-extrabold text-black leading-none">Admin</span>
-            </div>
-          </div>
+        {/* ── Right: actions ── */}
+        <div className="flex items-center gap-2 flex-shrink-0" ref={menuRef}>
 
-          {/* --- Dropdown Menu (การ์ดออกจากระบบ) --- */}
+          {/* Notification bell */}
+          <button
+            className="notif-btn w-9 h-9 rounded-xl flex items-center justify-center relative"
+            style={{ border: "1.5px solid #e8f5e9", background: "#fff" }}
+            title="แจ้งเตือน"
+          >
+            <FaBell size={14} style={{ color: "#6b7280" }} />
+          </button>
+
+          {/* Profile button */}
+          <button
+            onClick={() => setIsMenuOpen(v => !v)}
+            className="profile-btn flex items-center gap-2.5 pl-2 pr-3 h-9 rounded-xl cursor-pointer"
+            style={{
+              border: `1.5px solid ${isMenuOpen ? "#2e7d32" : "#e8f5e9"}`,
+              background: "#fff",
+              boxShadow: isMenuOpen ? "0 0 0 3px rgba(46,125,50,.1)" : "none",
+            }}
+          >
+            {/* Avatar */}
+            <div
+              className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ background: "#e8f5e9" }}
+            >
+              <FaUserCircle size={16} style={{ color: "#2e7d32" }} />
+            </div>
+
+            <div className="flex flex-col items-start leading-none">
+              <span className="text-xs font-bold" style={{ color: "#1a1a1a" }}>{displayName}</span>
+              <span className="text-xs" style={{ color: "#9ca3af", fontSize: 10 }}>{role}</span>
+            </div>
+
+            <FaChevronDown
+              size={10}
+              style={{
+                color: "#6b7280",
+                transform: isMenuOpen ? "rotate(180deg)" : "rotate(0)",
+                transition: "transform .2s",
+              }}
+            />
+          </button>
+
+          {/* ── Dropdown ── */}
           {isMenuOpen && (
-            <div className="absolute top-12 right-0 w-56 mt-2 bg-white border border-gray-100 rounded-2xl shadow-xl p-2 animate-in fade-in zoom-in duration-200 z-50">
-              <div className="px-4 py-3 mb-2 border-b border-gray-50">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Admin Actions</p>
-              </div>
-              <button 
-                onClick={handleLogout}
-                className="w-full flex items-center justify-between px-4 py-3 text-red-500 bg-red-50 hover:bg-red-100 rounded-xl transition-colors group"
+            <div
+              className="admin-topbar-menu absolute top-14 right-6 w-56 bg-white rounded-2xl overflow-hidden"
+              style={{
+                border: "1px solid #e8f5e9",
+                boxShadow: "0 8px 32px rgba(46,125,50,.15), 0 2px 8px rgba(0,0,0,.08)",
+                zIndex: 100,
+              }}
+            >
+              {/* User info block */}
+              <div
+                className="flex items-center gap-3 px-4 py-3.5"
+                style={{ background: "#f4faf4", borderBottom: "1px solid #e8f5e9" }}
               >
-                <span className="text-sm font-bold">ออกจากระบบ</span>
-                <FaSignOutAlt className="group-hover:translate-x-1 transition-transform" />
-              </button>
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ background: "#e8f5e9" }}
+                >
+                  <FaShieldAlt size={16} style={{ color: "#2e7d32" }} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold truncate" style={{ color: "#1a1a1a" }}>{displayName}</p>
+                  <p className="text-xs" style={{ color: "#6b7280" }}>{role}</p>
+                </div>
+              </div>
+
+              {/* Logout */}
+              <div className="p-2">
+                <button
+                  onClick={handleLogout}
+                  className="logout-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl"
+                >
+                  <span className="text-sm font-semibold" style={{ color: "#dc2626" }}>ออกจากระบบ</span>
+                  <FaSignOutAlt size={13} style={{ color: "#dc2626" }} />
+                </button>
+              </div>
             </div>
           )}
         </div>
       </div>
-
-      {/* เส้นขอบล่างมีมิติ */}
-      <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-gray-100"></div>
-      <div className="absolute bottom-0 left-0 right-0 h-[4px] bg-gray-50/30"></div>
     </header>
   );
 }

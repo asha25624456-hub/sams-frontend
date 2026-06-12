@@ -70,8 +70,9 @@ export function CartProvider({ children }) {
       if (!res.ok) throw new Error("fetch failed");
       const data = await res.json();
 
-      const withDetails = await Promise.all(
-        data.map(async (r) => {
+      const dataArray = Array.isArray(data) ? data : data.items ?? data.requests ?? data.data ?? [];
+const withDetails = await Promise.all(
+  dataArray.map(async (r) => {
           try {
             const detailRes = await fetch(
               `${API_BASE}/requests/${r.mat_req_id}`,

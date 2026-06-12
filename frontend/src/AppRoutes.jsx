@@ -19,9 +19,17 @@ import AdminInventoryPage from "./pages/admin/inventory";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminInoutPage from "./pages/admin/history";
 import EditMaterial from "./pages/admin/editMaterial";
+import AdminReport from "./pages/admin/AdminReport";
+import LiffRegister from "./pages/user/LiffRegister";
+import BranchDashboard from "./pages/branch/BranchDashboard";
+import MonthlyDetailPage from "./pages/admin/MonthlyDetailPage";
+
+
 
 
 export default function AppRoutes() {
+  const currentUser = JSON.parse(localStorage.getItem("user") || "{}"); //  ดึงข้อมูล user จาก localStorage เพื่อส่งเป็น prop ให้ BranchDashboard
+
   return (
     <Routes>
 
@@ -40,6 +48,10 @@ export default function AppRoutes() {
       <Route path="/requests/:id" element={<RequestDetailPage />} />
       <Route path="/history" element={<HistoryPage />} />
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/liff/register" element={<LiffRegister />} />
+      <Route path="/branch-dashboard" element={<BranchDashboard currentUser={currentUser} />} />
+      <Route path="/admin/report/monthly-detail" element={<MonthlyDetailPage />} />
+      
 
       {/* ================= ADMIN ================= */}
 
@@ -132,6 +144,8 @@ export default function AppRoutes() {
           </ProtectedRoute> 
         }
       />
+      <Route path="/admin/report" element={<AdminReport />} />
     </Routes>
+    
   );
 }
